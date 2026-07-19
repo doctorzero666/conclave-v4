@@ -38,26 +38,45 @@ Conclave V4 is a complete redesign of the multi-model deliberation engine. Inste
 ## Quick Start
 
 ```bash
-pip install -e ".[dev]"
+# Install from PyPI
+pip install conclave-llm
+
+# Or install from source for development
+git clone https://github.com/doctorzero666/conclave-v4
+cd conclave-v4 && pip install -e ".[dev]"
 ```
 
 ```python
 import asyncio
 from conclave.graph import Graph, NodeSpec, Edge, GraphExecutor, create_three_round_graph
 from conclave.message import Message
+from conclave.providers.base import BaseAgent, AgentCapabilities, RespondRequest
+
+# Create a simple mock agent for demonstration
+class EchoAgent(BaseAgent):
+    name = "echo"
+    model = "mock"
+    async def capabilities(self): return AgentCapabilities()
+    async def respond(self, req): return Message.text_message(
+        f"[{self.name}] received: {req.messages[-1].content[0].data[:50]}...",
+        agent_id=self.name, model=self.model)
+
+# Register agents
+agents = {f"agent_{i}": EchoAgent(name=f"agent_{i}", model="mock") for i in range(3)}
+agents["judge"] = EchoAgent(name="judge", model="mock")
 
 # Create a V3-compatible 3-round deliberation graph
 graph = create_three_round_graph(
-    agent_ids=["claude-sonnet", "gpt-4o", "deepseek-v3"],
+    agent_ids=["agent_0", "agent_1", "agent_2"],
     prompt="What is the future of quantum computing?",
 )
 
-# Execute it
-executor = GraphExecutor(graph)
+# Execute
+executor = GraphExecutor(graph, agent_registry=agents)
 result = asyncio.run(executor.run(Message.text_message("What is the future of quantum computing?")))
 
-for msg in result:
-    print(f"[{msg.agent_id}] {msg.content[0].data[:200]}...")
+for node_id, msgs in result.items():
+    print(f"Node {node_id}: {len(msgs)} responses")
 ```
 
 ### Define a Custom Graph
